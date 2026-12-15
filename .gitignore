@@ -1,0 +1,10 @@
+target/
+bin/
+.tools/
+.vscode/
+.idea/
+*.iml
+*.class
+*.log
+.env
+application-local.properties

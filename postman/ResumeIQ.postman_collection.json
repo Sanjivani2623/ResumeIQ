@@ -1,0 +1,77 @@
+{
+  "info": {
+    "name": "ResumeIQ",
+    "description": "Postman collection for the ResumeIQ resume/job-description matcher. Start the app first (see README).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api/resumes" },
+    { "key": "id", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "1. Analyze Resume",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/analyze",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "resume", "type": "file", "src": "samples/sample-resume.pdf" },
+            { "key": "jobDescription", "type": "text", "value": "Looking for a Java developer with Spring Boot, MySQL, Docker and AWS to build REST APIs." }
+          ]
+        }
+      },
+      "response": [
+        {
+          "name": "200 OK",
+          "status": "OK",
+          "code": 200,
+          "body": "{\"id\":1,\"filename\":\"sample-resume.pdf\",\"matchScore\":48.2,\"cosineSimilarity\":0.4028,\"skillCoverage\":66.67,\"skillAssessmentAvailable\":true,\"matchedSkills\":[\"java\",\"spring boot\",\"rest api\",\"mysql\"],\"missingSkills\":[\"docker\",\"aws\"],\"recommendation\":\"Low Match\",\"createdAt\":\"2026-12-16T00:11:40.861735\"}"
+        },
+        {
+          "name": "400 Blank job description",
+          "status": "Bad Request",
+          "code": 400,
+          "body": "{\"timestamp\":\"2026-12-16T00:11:42.1336515\",\"status\":400,\"error\":\"Bad Request\",\"message\":\"Job description must not be blank\"}"
+        },
+        {
+          "name": "400 Unsupported file type",
+          "status": "Bad Request",
+          "code": 400,
+          "body": "{\"timestamp\":\"2026-12-16T00:11:42.2695046\",\"status\":400,\"error\":\"Bad Request\",\"message\":\"Only PDF files are supported\"}"
+        },
+        {
+          "name": "413 File too large",
+          "status": "Payload Too Large",
+          "code": 413,
+          "body": "{\"timestamp\":\"2026-12-16T00:11:42.3518798\",\"status\":413,\"error\":\"Payload Too Large\",\"message\":\"The uploaded file exceeds the 5 MB limit\"}"
+        }
+      ]
+    },
+    {
+      "name": "2. Get Analysis By ID",
+      "request": { "method": "GET", "url": "{{baseUrl}}/{{id}}" },
+      "response": [
+        {
+          "name": "404 Not found",
+          "status": "Not Found",
+          "code": 404,
+          "body": "{\"timestamp\":\"2026-12-16T00:11:41.9950278\",\"status\":404,\"error\":\"Not Found\",\"message\":\"Analysis with id 1 was not found\"}"
+        }
+      ]
+    },
+    {
+      "name": "3. Get All Analyses",
+      "request": { "method": "GET", "url": "{{baseUrl}}" },
+      "response": []
+    },
+    {
+      "name": "4. Delete Analysis",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/{{id}}" },
+      "response": [
+        { "name": "204 No Content", "status": "No Content", "code": 204, "body": "" }
+      ]
+    }
+  ]
+}
