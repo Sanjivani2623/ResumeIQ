@@ -3,6 +3,7 @@ import { ArrowLeft, BarChart3, BookOpen, Calendar, FileText, FileSearch, History
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorMessage } from "@/components/ErrorMessage";
+import { RequirementChecklist } from "@/components/RequirementChecklist";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { RecommendationBadge, SkillBadge } from "@/components/SkillBadge";
 import { ScoreCard, ScoreRing } from "@/components/ScoreCard";
@@ -70,17 +71,25 @@ function ResultView({ analysis }: { analysis: AnalysisResponse }) {
               Analyzed {formatDateTime(analysis.createdAt)}
             </p>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">
-              {analysis.requiredYears
-                ? "The overall score blends text similarity (50%), skill coverage (30%) and experience (20%)."
-                : "The overall score blends text similarity (70%) with required-skill coverage (30%)."}{" "}
-              It is a heuristic
-              comparison, not a prediction of hiring outcomes.
+              {analysis.breakdown
+                ? "The score adds up required skills (60), experience (25) and nice-to-have skills (15). A part the job does not ask for shares its weight with the others."
+                : analysis.requiredYears
+                  ? "The overall score blends text similarity (50%), skill coverage (30%) and experience (20%)."
+                  : "The overall score blends text similarity (70%) with required-skill coverage (30%)."}{" "}
+              It is a heuristic comparison, not a prediction of hiring outcomes.
             </p>
           </div>
         </CardContent>
       </Card>
 
-      <section aria-label="Score breakdown" className="grid gap-4 md:grid-cols-3">
+      {analysis.breakdown && <RequirementChecklist key={analysis.id} breakdown={analysis.breakdown} score={analysis.matchScore} />}
+
+      {!analysis.breakdown && (
+        <>
+      <section
+        aria-label="Score breakdown"
+        className={`grid gap-4 ${analysis.breakdown ? "md:grid-cols-2" : "md:grid-cols-3"}`}
+      >
         <ScoreCard
           label="Overall Match Score"
           percent={analysis.matchScore}
@@ -88,12 +97,14 @@ function ResultView({ analysis }: { analysis: AnalysisResponse }) {
           icon={Target}
           description="Weighted blend of the factors described above."
         />
-        <ScoreCard
-          label="Cosine Similarity"
-          percent={cosinePercent}
-          icon={Percent}
-          description="How closely the TF-IDF vectors of the resume and job description point in the same direction."
-        />
+        {!analysis.breakdown && (
+          <ScoreCard
+            label="Cosine Similarity"
+            percent={cosinePercent}
+            icon={Percent}
+            description="How closely the TF-IDF vectors of the resume and job description point in the same direction."
+          />
+        )}
         <ScoreCard
           label="Skill Coverage"
           percent={analysis.skillCoverage}
@@ -106,6 +117,8 @@ function ResultView({ analysis }: { analysis: AnalysisResponse }) {
           }
         />
       </section>
+        </>
+      )}
 
       {analysis.candidateYears != null && (
         <Card>
@@ -116,12 +129,14 @@ function ResultView({ analysis }: { analysis: AnalysisResponse }) {
           <CardContent>
             <p className="text-sm text-ink">
               Found: <strong>{analysis.candidateYears} years</strong>. Required:{" "}
-              <strong>{analysis.requiredYears ? `${analysis.requiredYears}+ years` : "not stated"}</strong>.
+              <strong>{analysis.requiredYears ? `${analysis.requiredYears}+ years` : analysis.breakdown ? "none" : "not stated"}</strong>.
             </p>
           </CardContent>
         </Card>
       )}
 
+      {!analysis.breakdown && (
+        <>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -236,6 +251,8 @@ function ResultView({ analysis }: { analysis: AnalysisResponse }) {
           )}
         </CardContent>
       </Card>
+        </>
+      )}
 
       {analysis.resumeText && (
         <Card>

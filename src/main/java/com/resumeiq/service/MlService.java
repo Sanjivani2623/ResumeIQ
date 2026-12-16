@@ -1,115 +1,30 @@
 package com.resumeiq.service;
 
+import com.resumeiq.dto.ScoreBreakdown;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Java-native NLP engine: text preprocessing, dictionary-based skill extraction,
- * TF-IDF vectorisation, cosine similarity and the weighted matching score.
+ * Scores a resume against a job description as a requirement checklist: required skills 60, experience 25,
+ * nice-to-have skills 15. A part the job description does not ask for shares its weight among the others.
  */
 @Service
 public class MlService {
 
-    static final double SIMILARITY_WEIGHT = 0.70;
-    static final double SKILL_WEIGHT = 0.30;
+    static final double REQUIRED_WEIGHT = 60;
+    static final double EXPERIENCE_WEIGHT = 25;
+    static final double NICE_WEIGHT = 15;
+    /** Years above the stated range that are tolerated, and the points lost for each year beyond that. */
+    static final double OVER_TOLERANCE_YEARS = 1;
+    static final double OVER_PENALTY_PER_YEAR = 5;
 
-    private static final Pattern TOKEN =
-            Pattern.compile("[a-z0-9]+(?:\\+\\+|#)?(?:\\.[a-z0-9]+)*");
-
-    private static final Set<String> STOP_WORDS = new HashSet<>(Arrays.asList(
-            "a", "about", "above", "after", "again", "all", "also", "am", "an", "and", "any", "are", "as", "at",
-            "be", "because", "been", "before", "being", "below", "between", "both", "but", "by", "can", "could",
-            "did", "do", "does", "doing", "down", "during", "each", "etc", "few", "for", "from", "further", "had",
-            "has", "have", "having", "he", "her", "here", "hers", "him", "his", "how", "i", "if", "in", "into", "is",
-            "it", "its", "just", "me", "more", "most", "my", "no", "nor", "not", "of", "off", "on", "once", "only",
-            "or", "other", "our", "ours", "out", "over", "own", "same", "she", "should", "so", "some", "such",
-            "than", "that", "the", "their", "theirs", "them", "then", "there", "these", "they", "this", "those",
-            "through", "to", "too", "under", "until", "up", "very", "was", "we", "were", "what", "when", "where",
-            "which", "while", "who", "whom", "why", "will", "with", "would", "you", "your", "yours"));
-
-    /** canonical skill name -> aliases (all lowercase). Insertion order keeps output deterministic. */
-    private static final Map<String, List<String>> SKILL_ALIASES = new LinkedHashMap<>();
-
-    static {
-        skill("java");
-        skill("typescript");
-        skill("node.js", "nodejs");
-        skill("express", "express.js");
-        skill("kafka");
-        skill("redis");
-        skill("jenkins");
-        skill("ci/cd", "cicd");
-        skill("junit");
-        skill("maven");
-        skill("tailwind", "tailwindcss");
-        skill("python");
-        skill("c++", "cpp");
-        skill("javascript");
-        skill("spring boot", "springboot");
-        skill("spring");
-        skill("hibernate");
-        skill("rest api", "rest apis", "restful api", "restful apis");
-        skill("microservices", "microservice", "micro-services");
-        skill("fastapi", "fast api");
-        skill("flask");
-        skill("mysql");
-        skill("postgresql", "postgres");
-        skill("mongodb", "mongo db");
-        skill("sql");
-        skill("machine learning");
-        skill("deep learning");
-        skill("artificial intelligence");
-        skill("tensorflow");
-        skill("pytorch");
-        skill("scikit-learn", "sklearn", "scikit learn");
-        skill("nlp", "natural language processing");
-        skill("docker");
-        skill("kubernetes", "k8s");
-        skill("aws", "amazon web services");
-        skill("azure");
-        skill("linux");
-        skill("git");
-        skill("github");
-        skill("data structures", "data structure");
-        skill("algorithms", "algorithm");
-        skill("react", "reactjs", "react.js");
-        skill("angular", "angularjs");
-        skill("html", "html5");
-        skill("css", "css3");
-    }
-
-    private static void skill(String canonical, String... aliases) {
-        List<String> all = new ArrayList<>();
-        all.add(canonical);
-        all.addAll(Arrays.asList(aliases));
-        SKILL_ALIASES.put(canonical, all);
-    }
-
-    private static final Map<String, Pattern> SKILL_PATTERNS = new LinkedHashMap<>();
-
-    static {
-        SKILL_ALIASES.forEach((canonical, aliases) -> {
-            String alternation = String.join("|",
-                    aliases.stream().map(a -> Pattern.quote(a).replace(" ", "\\E\\s+\\Q")).toList());
-            // Custom boundaries so "c++" works and "java" never matches inside "javascript" or "mysql" inside "sql".
-            SKILL_PATTERNS.put(canonical,
-                    Pattern.compile("(?<![\\w+#])(?:" + alternation + ")(?![\\w+#])"));
-        });
-    }
+    private static final int MAX_EVIDENCE_LENGTH = 200;
 
     private final double strongThreshold;
     private final double moderateThreshold;
@@ -120,77 +35,66 @@ public class MlService {
         this.moderateThreshold = moderateThreshold;
     }
 
-    // ---------------------------------------------------------------- public API
-
     public MatchResult analyze(String resumeText, String jobDescription) {
-        double cosine = calculateCosineSimilarity(resumeText, jobDescription);
-
-        Set<String> resumeSkills = extractSkills(resumeText);
-        Set<String> requiredSkills = extractSkills(jobDescription);
-
-        List<String> matched = new ArrayList<>();
-        List<String> missing = new ArrayList<>();
-        for (String skill : requiredSkills) {
-            (resumeSkills.contains(skill) ? matched : missing).add(skill);
-        }
-
-        boolean skillAssessmentAvailable = !requiredSkills.isEmpty();
-        double coverage = calculateSkillCoverage(matched.size(), requiredSkills.size());
-        int requiredYears = ExperienceExtractor.requiredYears(jobDescription);
-        double candidateYears = ExperienceExtractor.candidateYears(resumeText, YearMonth.now());
-        // Experience only counts when the job description asks for it: 50% text, 30% skills, 20% experience.
-        double score = requiredYears == 0
-                ? calculateOverallScore(cosine, coverage)
-                : round(50 * cosine + 0.30 * coverage + 20 * Math.min(1.0, candidateYears / requiredYears), 2);
-
-        return new MatchResult(round(cosine, 4), round(coverage, 2), skillAssessmentAvailable,
-                score, recommend(score), List.copyOf(matched), List.copyOf(missing), candidateYears, requiredYears);
+        return analyze(resumeText, jobDescription, YearMonth.now());
     }
 
-    /** Returns canonical skill names found in the text, without duplicates, in dictionary order. */
-    public Set<String> extractSkills(String text) {
-        Set<String> found = new LinkedHashSet<>();
-        if (text == null || text.isBlank()) {
-            return found;
-        }
-        String normalized = normalize(text);
-        SKILL_PATTERNS.forEach((canonical, pattern) -> {
-            // "Spring Boot" must not also count as the separate "spring" skill.
-            String haystack = canonical.equals("spring")
-                    ? SKILL_PATTERNS.get("spring boot").matcher(normalized).replaceAll(" ")
-                    : normalized;
-            if (pattern.matcher(haystack).find()) {
-                found.add(canonical);
+    MatchResult analyze(String resumeText, String jobDescription, YearMonth now) {
+        String resume = resumeText == null ? "" : resumeText;
+        List<JobRequirements.Item> items = JobRequirements.parse(jobDescription);
+        ExperienceExtractor.Years years = ExperienceExtractor.requiredYears(jobDescription);
+        double candidateYears = ExperienceExtractor.candidateYears(resume, now);
+
+        long requiredCount = items.stream().filter(JobRequirements.Item::required).count();
+        long niceCount = items.size() - requiredCount;
+        double totalWeight = (requiredCount > 0 ? REQUIRED_WEIGHT : 0)
+                + (years.min() > 0 ? EXPERIENCE_WEIGHT : 0)
+                + (niceCount > 0 ? NICE_WEIGHT : 0);
+        double requiredMax = requiredCount > 0 ? REQUIRED_WEIGHT / totalWeight * 100 : 0;
+        double experienceMax = years.min() > 0 ? EXPERIENCE_WEIGHT / totalWeight * 100 : 0;
+        double niceMax = niceCount > 0 ? NICE_WEIGHT / totalWeight * 100 : 0;
+
+        List<Line> lines = resumeLines(resume);
+        Set<String> resumeSkills = SkillDictionary.extract(resume);
+        List<ScoreBreakdown.Requirement> checklist = new ArrayList<>();
+        Set<String> matched = new LinkedHashSet<>();
+        Set<String> missing = new LinkedHashSet<>();
+        double requiredPoints = 0;
+        double nicePoints = 0;
+        int requiredMatched = 0;
+        for (JobRequirements.Item item : items) {
+            String skill = item.alternatives().stream()
+                    .filter(a -> SkillDictionary.satisfies(resumeSkills, a))
+                    .findFirst().orElse(null);
+            double max = item.required() ? requiredMax / requiredCount : niceMax / niceCount;
+            double points = skill == null ? 0 : max;
+            if (item.required()) {
+                requiredPoints += points;
+                requiredMatched += skill == null ? 0 : 1;
+                // The skill lists and coverage describe required skills, as before.
+                if (skill == null) missing.add(item.label());
+                else matched.add(item.alternatives().size() == 1 ? item.label() : skill);
+            } else {
+                nicePoints += points;
             }
-        });
-        return found;
-    }
-
-    /** Cosine similarity of the TF-IDF vectors of two documents, in [0, 1]. */
-    public double calculateCosineSimilarity(String documentA, String documentB) {
-        List<String> tokensA = preprocess(documentA);
-        List<String> tokensB = preprocess(documentB);
-        if (tokensA.isEmpty() || tokensB.isEmpty()) {
-            return 0.0;
+            checklist.add(new ScoreBreakdown.Requirement(item.label(), item.required(), skill != null,
+                    skill == null ? null : evidence(lines, skill), round(points), round(max)));
         }
-        Map<String, Double> idf = inverseDocumentFrequency(List.of(tokensA, tokensB));
-        Map<String, Double> vectorA = tfidf(tokensA, idf);
-        Map<String, Double> vectorB = tfidf(tokensB, idf);
-        return cosine(vectorA, vectorB);
-    }
 
-    /** Skill coverage as a percentage; zero when no required skills were identified. */
-    public double calculateSkillCoverage(int matchedCount, int requiredCount) {
-        if (requiredCount <= 0) {
-            return 0.0;
-        }
-        return (double) matchedCount / requiredCount * 100.0;
-    }
+        double experiencePoints = years.min() > 0
+                ? experienceMax * Math.min(1, candidateYears / years.min()) : 0;
+        double excess = years.upper() > 0 ? candidateYears - years.upper() - OVER_TOLERANCE_YEARS : 0;
+        double penalty = Math.min(EXPERIENCE_WEIGHT, Math.max(0, excess) * OVER_PENALTY_PER_YEAR);
+        double score = round(Math.max(0, requiredPoints + experiencePoints + nicePoints - penalty));
 
-    /** 0.70 x cosine x 100 + 0.30 x skill coverage, rounded to two decimals. */
-    public double calculateOverallScore(double cosineSimilarity, double skillCoveragePercent) {
-        double score = SIMILARITY_WEIGHT * cosineSimilarity * 100.0 + SKILL_WEIGHT * skillCoveragePercent;
-        return round(score, 2);
+        List<ScoreBreakdown.Part> parts = List.of(
+                new ScoreBreakdown.Part("Required skills", round(requiredPoints), round(requiredMax)),
+                new ScoreBreakdown.Part("Experience", round(experiencePoints), round(experienceMax)),
+                new ScoreBreakdown.Part("Nice-to-have skills", round(nicePoints), round(niceMax)));
+        double coverage = requiredCount == 0 ? 0 : round(100.0 * requiredMatched / requiredCount);
+
+        return new MatchResult(coverage, score, recommend(score), List.copyOf(matched), List.copyOf(missing),
+                candidateYears, years.min(), new ScoreBreakdown(checklist, parts, round(penalty)));
     }
 
     public String recommend(double score) {
@@ -203,101 +107,44 @@ public class MlService {
         return "Low Match";
     }
 
-    // ---------------------------------------------------------------- preprocessing
-
-    String normalize(String text) {
-        return text.toLowerCase(Locale.ROOT)
-                .replace('\u00A0', ' ')
-                .replaceAll("[\\u2010-\\u2015]", "-")
-                .replaceAll("\\s+", " ")
-                .trim();
+    private record Line(String text, Set<String> skills) {
     }
 
-    /** Lowercase, tokenize (keeping C++, C#, Node.js), drop stop words and 1-char noise. */
-    List<String> preprocess(String text) {
-        List<String> tokens = new ArrayList<>();
-        if (text == null || text.isBlank()) {
-            return tokens;
-        }
-        Matcher matcher = TOKEN.matcher(normalize(text));
-        while (matcher.find()) {
-            String token = matcher.group();
-            boolean tooShort = token.length() < 2 && !token.equals("c") && !token.equals("r");
-            if (!tooShort && !STOP_WORDS.contains(token)) {
-                tokens.add(token);
+    /** Resume lines with the skills on each; contact lines are skipped so a profile URL is not evidence. */
+    private static List<Line> resumeLines(String resume) {
+        List<Line> lines = new ArrayList<>();
+        for (String raw : resume.split("\\R")) {
+            String text = raw.trim().replaceAll("\\s+", " ");
+            if (!text.isEmpty() && !text.contains("@") && !text.contains("linkedin.com")) {
+                lines.add(new Line(text, SkillDictionary.extract(text)));
             }
         }
-        return tokens;
+        return lines;
     }
 
-    // ---------------------------------------------------------------- TF-IDF maths
-
-    /** IDF(t) = ln((N + 1) / (DF(t) + 1)) + 1 over the given documents. */
-    Map<String, Double> inverseDocumentFrequency(List<List<String>> documents) {
-        int n = documents.size();
-        Map<String, Integer> documentFrequency = new HashMap<>();
-        for (List<String> document : documents) {
-            for (String term : new HashSet<>(document)) {
-                documentFrequency.merge(term, 1, Integer::sum);
-            }
-        }
-        Map<String, Double> idf = new HashMap<>();
-        documentFrequency.forEach((term, df) -> idf.put(term, Math.log((n + 1.0) / (df + 1.0)) + 1.0));
-        return idf;
+    /** A bullet point showing the skill in use if there is one, otherwise the first line naming it. */
+    private static String evidence(List<Line> lines, String skill) {
+        List<String> hits = lines.stream()
+                .filter(l -> SkillDictionary.satisfies(l.skills(), skill))
+                .map(Line::text)
+                .toList();
+        String line = hits.stream().filter(t -> t.startsWith("-") || t.startsWith("\u2022")).findFirst()
+                .orElse(hits.isEmpty() ? null : hits.get(0));
+        return line == null || line.length() <= MAX_EVIDENCE_LENGTH ? line : line.substring(0, MAX_EVIDENCE_LENGTH);
     }
 
-    /** TFIDF(t, d) = (count(t, d) / total terms in d) x IDF(t). */
-    Map<String, Double> tfidf(List<String> tokens, Map<String, Double> idf) {
-        Map<String, Integer> counts = new HashMap<>();
-        for (String token : tokens) {
-            counts.merge(token, 1, Integer::sum);
-        }
-        Map<String, Double> vector = new HashMap<>();
-        double total = tokens.size();
-        counts.forEach((term, count) -> vector.put(term, (count / total) * idf.getOrDefault(term, 1.0)));
-        return vector;
+    private static double round(double value) {
+        return Math.round(value * 100) / 100.0;
     }
-
-    double cosine(Map<String, Double> a, Map<String, Double> b) {
-        double dot = 0.0;
-        for (Map.Entry<String, Double> entry : a.entrySet()) {
-            Double other = b.get(entry.getKey());
-            if (other != null) {
-                dot += entry.getValue() * other;
-            }
-        }
-        double magnitudeA = magnitude(a);
-        double magnitudeB = magnitude(b);
-        if (magnitudeA == 0.0 || magnitudeB == 0.0) {
-            return 0.0;
-        }
-        return Math.max(0.0, Math.min(1.0, dot / (magnitudeA * magnitudeB)));
-    }
-
-    private double magnitude(Map<String, Double> vector) {
-        double sum = 0.0;
-        for (double value : vector.values()) {
-            sum += value * value;
-        }
-        return Math.sqrt(sum);
-    }
-
-    private static double round(double value, int places) {
-        double factor = Math.pow(10, places);
-        return Math.round(value * factor) / factor;
-    }
-
-    // ---------------------------------------------------------------- result type
 
     public record MatchResult(
-            double cosineSimilarity,
             double skillCoverage,
-            boolean skillAssessmentAvailable,
             double matchScore,
             String recommendation,
             List<String> matchedSkills,
             List<String> missingSkills,
             double candidateYears,
-            int requiredYears) {
+            int requiredYears,
+            ScoreBreakdown breakdown) {
     }
 }

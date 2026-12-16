@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  *   <li>Resume: sums the dated work ranges ("Jan 2020 - Present", "2019 - 2022", "03/2018 - 06/2020") found in the
  *       experience section, merging overlaps so parallel jobs are not double counted. Falls back to an explicit
  *       "5+ years of experience" claim when no usable dates exist.</li>
- *   <li>Job description: the highest "N+ years ... experience" requirement.</li>
+ *   <li>Job description: the minimum years asked for, and the top of the range.</li>
  * </ul>
  */
 final class ExperienceExtractor {
@@ -52,7 +52,7 @@ final class ExperienceExtractor {
     private static final Pattern EXPLICIT_CLAIM = Pattern.compile(
             "(?<![\\d.])(\\d{1,2}(?:\\.\\d)?)\\s*\\+?\\s*(?:years?|yrs?)\\s+(?:of\\s+)?(?:[\\w+#./-]+\\s+){0,4}?experience");
     private static final Pattern REQUIRED_YEARS = Pattern.compile(
-            "(?<![\\d.])(\\d{1,2})(?:\\s*(?:-|to)\\s*\\d{1,2})?\\s*\\+?\\s*(?:years?|yrs?)\\b");
+            "(up ?to\\s+)?(?<![\\d.])(\\d{1,2})(?:\\s*(?:-|to)\\s*(\\d{1,2}))?\\s*\\+?\\s*(?:years?|yrs?)\\b");
 
     private ExperienceExtractor() {
     }
@@ -132,20 +132,34 @@ final class ExperienceExtractor {
 
     // ---------------------------------------------------------------- job description
 
-    /** Highest "N+ years" figure on a line that mentions experience; 0 when none is stated. */
-    static int requiredYears(String jobDescription) {
-        int best = 0;
+    /**
+     * min is the requirement (0 = none). upper is the top of the stated range, used to spot over-experience
+     * (0 = no limit stated).
+     */
+    record Years(int min, int upper) {
+    }
+
+    static Years requiredYears(String jobDescription) {
+        int min = 0;
+        int upper = 0;
+        int freshUpper = 0;
         for (String line : normalize(jobDescription == null ? "" : jobDescription).split("\\R")) {
             if (!line.contains("experience")) continue;
             Matcher matcher = REQUIRED_YEARS.matcher(line);
             while (matcher.find()) {
-                int years = Integer.parseInt(matcher.group(1));
-                if (years <= MAX_YEARS) best = Math.max(best, years);
+                int low = Integer.parseInt(matcher.group(2));
+                int high = matcher.group(3) == null ? low : Integer.parseInt(matcher.group(3));
+                if (high > MAX_YEARS) continue;
+                if (matcher.group(1) != null || low == 0) {
+                    freshUpper = Math.max(freshUpper, high); // "up to 1 year", "0-1 years"
+                } else if (low > min || (low == min && high > upper)) {
+                    min = low;
+                    upper = high;
+                }
             }
         }
-        return best;
+        return min > 0 ? new Years(min, upper) : new Years(0, freshUpper);
     }
-
     // ---------------------------------------------------------------- helpers
 
     private static String normalize(String text) {

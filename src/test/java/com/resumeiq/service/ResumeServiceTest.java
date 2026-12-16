@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -71,6 +72,20 @@ class ResumeServiceTest {
     void throwsWhenAnalysisIsMissing() {
         when(repository.findById(9L)).thenReturn(Optional.empty());
         assertThrows(AnalysisNotFoundException.class, () -> service.getById(9L));
+    }
+
+    @Test
+    void loadsAnalysesSavedBeforeTheChecklist() {
+        ResumeAnalysis old = new ResumeAnalysis();
+        old.setMatchScore(58.56);
+        old.setCosineSimilarity(0.4655);
+        old.setSkillCoverage(64.29);
+        when(repository.findById(1L)).thenReturn(Optional.of(old));
+
+        AnalysisResponse response = service.getById(1L);
+
+        assertEquals(58.56, response.matchScore());
+        assertNull(response.breakdown());
     }
 
     @Test

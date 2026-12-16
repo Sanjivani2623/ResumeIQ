@@ -1,3 +1,5 @@
+> Current scoring: a requirement checklist (project.md section 7). TF-IDF and cosine similarity apply only to analyses saved before it.
+
 # ResumeIQ – Full-Stack Frontend Expansion
 
 ## 1. Objective
@@ -49,8 +51,8 @@ Reuse the existing:
 - Spring Data JPA
 - MySQL
 - Apache PDFBox
-- Java TF-IDF implementation
-- Cosine Similarity algorithm
+- Java requirement checklist
+- Evidence and points per requirement
 
 Do not introduce Python or another backend service.
 
@@ -296,7 +298,7 @@ Recommendation colors:
 Create three metric cards:
 
 1. Overall Match Score
-2. Cosine Similarity
+2. Requirement checklist
 3. Skill Coverage
 
 Display values in percentage format.

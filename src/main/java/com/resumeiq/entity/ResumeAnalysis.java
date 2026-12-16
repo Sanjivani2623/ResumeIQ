@@ -1,7 +1,9 @@
 package com.resumeiq.entity;
 
+import com.resumeiq.dto.ScoreBreakdown;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -64,6 +66,13 @@ public class ResumeAnalysis {
 
     @Column(name = "resume_text", columnDefinition = "MEDIUMTEXT")
     private String resumeText;
+
+    @Convert(converter = ScoreBreakdownConverter.class)
+    @Column(name = "score_breakdown", columnDefinition = "MEDIUMTEXT")
+    private ScoreBreakdown scoreBreakdown;
+
+    public ScoreBreakdown getScoreBreakdown() { return scoreBreakdown; }
+    public void setScoreBreakdown(ScoreBreakdown scoreBreakdown) { this.scoreBreakdown = scoreBreakdown; }
 
     public Double getCandidateYears() { return candidateYears; }
     public void setCandidateYears(Double candidateYears) { this.candidateYears = candidateYears; }

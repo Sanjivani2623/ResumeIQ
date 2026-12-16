@@ -1,13 +1,13 @@
 # ResumeIQ
 
-AI-powered resume and job-description matcher, as a full-stack web app. Upload a PDF resume and paste a job description, and ResumeIQ returns a match score, the skills the candidate has, the skills they are missing, and a recommendation. Results are saved to MySQL and explored through a React dashboard. The NLP/ML engine (TF-IDF, cosine similarity, dictionary-based skill extraction) is written in plain Java, with no external ML services.
+AI-powered resume and job-description matcher, as a full-stack web app. Upload a PDF resume and paste a job description, and ResumeIQ returns a match score, the skills the candidate has, the skills they are missing, and a recommendation. Results are saved to MySQL and explored through a React dashboard. The scorer (requirement checklist with dictionary-based skill extraction) is written in plain Java, with no external services.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
 ## Key features
 
 - **Analyze Resume**: drag-and-drop PDF upload (PDF only, 5 MB max) plus a job description (20,000 characters max), with client-side validation and a loading state.
-- **Results**: overall score ring, recommendation badge, cosine similarity, skill coverage, matched skills, skills to improve, and a matched-vs-missing coverage bar.
+- **Results**: overall score ring, recommendation badge, requirement checklist with evidence and points per part, skill coverage, matched skills, skills to improve, and a matched-vs-missing coverage bar.
 - **Dashboard**: total analyses, average score, strong matches, analyses in the last 7 days, score distribution, daily activity, top matched skills and a recent activity table.
 - **Analysis History**: search by filename, filter by recommendation, sort by score or date, view details and delete with a confirmation dialog.
 - **Skill Insights**: most frequently matched and missing skills across all saved analyses.
@@ -32,7 +32,7 @@ AI-powered resume and job-description matcher, as a full-stack web app. Upload a
 
 ```
 React (Vite, :5173)  --Axios-->  ResumeController  ->  ResumeService  ->  PdfService (PDFBox)
-                                    (Spring Boot, :8080)                ->  MlService (TF-IDF, cosine, skills)
+                                    (Spring Boot, :8080)                ->  MlService (requirement checklist)
                                                                         ->  ResumeRepository  ->  MySQL
 ```
 
@@ -56,7 +56,7 @@ ResumeIQ/
     repository/   ResumeRepository
     dto/          AnalysisResponse
     exception/    GlobalExceptionHandler + custom exceptions
-  src/test/       JUnit 5 + Mockito tests (25)
+  src/test/       JUnit 5 + Mockito tests (28)
   postman/        Postman collection
   samples/        sample-resume.pdf
   docs/screenshots/
@@ -121,18 +121,17 @@ Example success response (`POST /analyze`):
 {
   "id": 1,
   "filename": "sample-resume.pdf",
-  "matchScore": 45.43,
-  "cosineSimilarity": 0.3812,
+  "matchScore": 62.5,
   "skillCoverage": 62.5,
   "skillAssessmentAvailable": true,
   "matchedSkills": ["java", "spring boot", "rest api", "microservices", "mysql"],
   "missingSkills": ["docker", "kubernetes", "aws"],
-  "recommendation": "Low Match",
+  "recommendation": "Moderate Match",
   "createdAt": "2026-12-16T11:58:48.352993"
 }
 ```
 
-`cosineSimilarity` is stored as 0-1; the frontend multiplies by 100 for display only.
+The values are illustrative. The response also has `breakdown` (`requirements`, `parts`, `overExperiencePenalty`), and `cosineSimilarity`, which is 0 on new analyses.
 
 ## Error responses
 
@@ -147,14 +146,16 @@ All errors are JSON with `timestamp`, `status`, `error`, `message`. Stack traces
 
 ## How scoring works
 
-1. Text is lowercased, punctuation stripped (C++, C#, Node.js preserved), tokenized and stop words removed.
-2. TF-IDF over the two documents (resume, job description) with a shared vocabulary:
-   `TF = count / total terms`, `IDF = ln((N + 1) / (DF + 1)) + 1`, `TFIDF = TF x IDF`.
-3. Cosine similarity of the two vectors, between 0 and 1 (0 if either vector has zero magnitude).
-4. Skills are matched from a built-in dictionary using case-insensitive word-boundary regexes, with aliases (SpringBoot, Postgres, Sklearn) counted once.
-5. Skill coverage = matched required skills / required skills x 100. If the job description names no known skills, coverage is 0 and `skillAssessmentAvailable` is `false`.
-6. Overall score = `0.70 x cosine x 100 + 0.30 x coverage`, rounded to 2 decimals.
-7. Recommendation: `>= 75` Strong Match, `>= 50` Moderate Match, otherwise Low Match.
+Plain Java, no LLM or external API. The score is a requirement checklist.
+
+- **Parts:** required skills 60, experience 25, nice-to-have skills 15. A part the job description does not ask for shares its weight with the others in proportion. No recognised requirement at all gives 0.
+- **Sections:** "Required", "Must have" and "Responsibilities" are required. "Good to Have", "Preferred" and "Added advantage" are nice-to-have, as is a sentence saying a skill "is a plus". Other text, or a description with no headings, is required. "About us", "Benefits" and "Perks" are ignored.
+- **Alternatives:** "MySQL, Oracle or PostgreSQL", "Hibernate/JPA" and "Redis, MongoDB, or similar" each count once, and absorb separate mentions of their members. "Core Java" and "Java" are one requirement.
+- **Skills:** dictionary-based. MySQL or PostgreSQL also satisfies SQL; MongoDB or Redis satisfies NoSQL; Spring Boot satisfies Spring, but not the reverse. Soft skills and education are not scored.
+- **Experience:** points = part maximum x min(1, years found / years required). A range starting at 0, or "up to N years", means no requirement. Years come from dated work ranges, merged where they overlap.
+- **Over-experience:** years more than 1 above the top of the range (or above N in "N+ years") cost 5 points per further year, up to 25.
+- **Recommendation:** 75 and above Strong Match, 50 and above Moderate Match, otherwise Low Match (configurable).
+- **Stored:** the checklist (requirement, matched, resume line, points) is saved as JSON in `score_breakdown`. Analyses saved before this have none and keep their original scores. `cosine_similarity` is a legacy column, 0 on new rows.
 
 The score is a heuristic, not a probability of being hired.
 
@@ -165,7 +166,7 @@ Terminal 2: `cd frontend && npm run dev`, then open http://localhost:5173.
 
 ## Testing
 
-- Backend: `.\run-backend.ps1 test` (25 tests: ML engine, PDF extraction, service and controller layers).
+- Backend: `.\run-backend.ps1 test` (28 tests: ML engine, PDF extraction, service and controller layers).
 - Frontend: `cd frontend && npm run typecheck && npm run build`.
 - API: import `postman/ResumeIQ.postman_collection.json` (four requests with example success and failure responses). For the analyze request, pick `samples/sample-resume.pdf` in the `resume` field.
 - End-to-end checklist (verified in a real browser against the running backend and MySQL): validation errors, PDF upload, analysis, result values matching the API, result page reload, unknown id handling, history search/filter/sort, delete with confirmation (row removed from MySQL), dashboard and skill insights updating, mobile layout, and the backend-unavailable state.
@@ -180,7 +181,9 @@ Terminal 2: `cd frontend && npm run dev`, then open http://localhost:5173.
 
 - Scanned (image-only) PDFs are not supported; there is no OCR.
 - Skill extraction is dictionary-based, so skills outside the dictionary are not detected.
-- TF-IDF over two documents has limited statistical power; it measures vocabulary overlap, not meaning.
+- Matching is by wording: a skill listed on the resume counts the same as one used in a project.
+- Alternatives are read from punctuation and "or", so unusual phrasing can be grouped wrongly.
+- Two-column PDFs can extract with the columns mixed, which affects the evidence lines.
 - No authentication, pagination, or stored copy of the original PDF. The dashboard aggregates the full history client-side, which is fine for an MVP but should move server-side if the history grows large.
 - Recommendations are the skills missing from the job description, not an AI-generated learning plan.
 

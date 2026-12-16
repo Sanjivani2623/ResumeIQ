@@ -27,7 +27,7 @@
           "name": "200 OK",
           "status": "OK",
           "code": 200,
-          "body": "{\"id\":1,\"filename\":\"sample-resume.pdf\",\"matchScore\":48.2,\"cosineSimilarity\":0.4028,\"skillCoverage\":66.67,\"skillAssessmentAvailable\":true,\"matchedSkills\":[\"java\",\"spring boot\",\"rest api\",\"mysql\"],\"missingSkills\":[\"docker\",\"aws\"],\"recommendation\":\"Low Match\",\"createdAt\":\"2026-12-16T00:11:40.861735\"}"
+          "body": "{\"id\":1,\"filename\":\"sample-resume.pdf\",\"matchScore\":48.2,\"cosineSimilarity\":0.0,\"skillCoverage\":66.67,\"skillAssessmentAvailable\":true,\"matchedSkills\":[\"java\",\"spring boot\",\"rest api\",\"mysql\"],\"missingSkills\":[\"docker\",\"aws\"],\"recommendation\":\"Low Match\",\"createdAt\":\"2026-12-16T00:11:40.861735\",\"breakdown\":{\"requirements\":[{\"label\":\"java\",\"required\":true,\"matched\":true,\"evidence\":\"Illustrative resume line\",\"points\":10.0,\"maxPoints\":10.0}],\"parts\":[{\"name\":\"Required skills\",\"points\":40.0,\"maxPoints\":60.0}],\"overExperiencePenalty\":0.0}}"
         },
         {
           "name": "400 Blank job description",

@@ -6,7 +6,7 @@ This file guides Claude (and Claude Code) when working in this repository.
 
 ResumeIQ — a Java 17 / Spring Boot 3.4.5 backend that scores a candidate's
 resume (PDF) against a job description using a Java-native NLP/ML engine
-(TF-IDF + cosine similarity + dictionary-based skill extraction), and
+(requirement checklist + dictionary-based skill extraction), and
 persists results to MySQL.
 
 **Full specification: see `project.md` in this repo root.** Treat it as the
@@ -22,8 +22,9 @@ scoring formulas, and the Definition of Done. Read it before writing any code.
   scope for v1 (see project.md §17).
 - Follow the exact package structure in project.md §5. Do not put business
   logic in controllers; use constructor injection, not field injection.
-- Don't fake ML output. Scores must come from real TF-IDF/cosine-similarity
-  math computed over the actual resume text and job description.
+- Don't fake output. Scores must come from the checklist rules in project.md §7,
+  applied to the actual resume text and job description.
+- Analyses saved before checklist scoring keep their scores and must still load.
 
 ## Working process
 
@@ -51,3 +52,7 @@ declaring the MVP complete. Final deliverables expected: working source
 code, MySQL setup instructions, Maven build instructions, a Postman
 collection, unit tests, README.md, final folder structure, and a short
 explanation of the ML scoring algorithm and its known limitations.
+
+## Evaluating the scorer
+
+Before changing scoring, read `evaluation/` (two JDs and the owner's expected ranking). Sample resumes are in `resumes/`.

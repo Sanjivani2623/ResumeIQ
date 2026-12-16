@@ -36,7 +36,7 @@ class ResumeControllerTest {
     private final MockMultipartFile file =
             new MockMultipartFile("resume", "cv.pdf", "application/pdf", new byte[]{1});
     private final AnalysisResponse response = new AnalysisResponse(1L, "cv.pdf", 80, 0.71, 100, true,
-            List.of("java"), List.of(), "Strong Match", LocalDateTime.now(), 3.0, 2, "text");
+            List.of("java"), List.of(), "Strong Match", LocalDateTime.now(), 3.0, 2, "text", null);
 
     @Test
     void uploadsResume() throws Exception {

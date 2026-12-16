@@ -56,6 +56,7 @@ export function titleCaseSkill(skill: string): string {
     postgresql: "PostgreSQL", mongodb: "MongoDB", javascript: "JavaScript",
     tensorflow: "TensorFlow", pytorch: "PyTorch", "rest api": "REST API",
     github: "GitHub", fastapi: "FastAPI", "scikit-learn": "Scikit-learn",
+    oop: "OOP", jpa: "JPA", nosql: "NoSQL", gcp: "GCP", "ci/cd": "CI/CD", junit: "JUnit",
   };
   const lower = skill.toLowerCase();
   if (special[lower]) return special[lower];

@@ -39,7 +39,9 @@ public class ResumeService {
         analysis.setFilename(shorten(resume.getOriginalFilename()));
         analysis.setJobDescription(jobDescription);
         analysis.setMatchScore(result.matchScore());
-        analysis.setCosineSimilarity(result.cosineSimilarity());
+        // Legacy NOT NULL column from the TF-IDF scorer; new analyses do not use it.
+        analysis.setCosineSimilarity(0.0);
+        analysis.setScoreBreakdown(result.breakdown());
         analysis.setSkillCoverage(result.skillCoverage());
         analysis.setRecommendation(result.recommendation());
         analysis.setMatchedSkills(new ArrayList<>(result.matchedSkills()));

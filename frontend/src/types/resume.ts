@@ -21,6 +21,22 @@ export interface AnalysisResponse {
   requiredYears: number | null;
   /** Null in the history list and on older analyses. */
   resumeText: string | null;
+  /** Null in the history list and on analyses saved before checklist scoring. */
+  breakdown: ScoreBreakdown | null;
+}
+
+export interface ScoreBreakdown {
+  requirements: {
+    label: string;
+    required: boolean;
+    matched: boolean;
+    /** Resume line showing the skill. */
+    evidence: string | null;
+    points: number;
+    maxPoints: number;
+  }[];
+  parts: { name: string; points: number; maxPoints: number }[];
+  overExperiencePenalty: number;
 }
 
 export type Recommendation = "Strong Match" | "Moderate Match" | "Low Match";

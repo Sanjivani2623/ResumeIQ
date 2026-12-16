@@ -18,12 +18,13 @@ public record AnalysisResponse(
         LocalDateTime createdAt,
         Double candidateYears,
         Integer requiredYears,
-        String resumeText) {
+        String resumeText,
+        ScoreBreakdown breakdown) {
 
     public AnalysisResponse withoutResumeText() {
         return new AnalysisResponse(id, filename, matchScore, cosineSimilarity, skillCoverage,
                 skillAssessmentAvailable, matchedSkills, missingSkills, recommendation, createdAt,
-                candidateYears, requiredYears, null);
+                candidateYears, requiredYears, null, null);
     }
 
     public static AnalysisResponse from(ResumeAnalysis entity) {
@@ -40,6 +41,7 @@ public record AnalysisResponse(
                 entity.getCreatedAt(),
                 entity.getCandidateYears(),
                 entity.getRequiredYears(),
-                entity.getResumeText());
+                entity.getResumeText(),
+                entity.getScoreBreakdown());
     }
 }

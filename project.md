@@ -21,9 +21,9 @@ The application should:
 1. Accept PDF resumes through REST APIs.
 2. Extract text from PDF documents.
 3. Extract technical skills from resumes and job descriptions.
-4. Calculate textual similarity using TF-IDF.
-5. Calculate cosine similarity between resume and job description vectors.
-6. Calculate an overall resume-job matching score.
+4. Turn the job description into a checklist of requirements.
+5. Match each requirement and record the resume line that shows it.
+6. Calculate an overall score from the checklist (see section 7).
 7. Identify matched and missing skills.
 8. Generate a recommendation based on the matching score.
 9. Store analysis results in MySQL.
@@ -73,8 +73,8 @@ Service Layer
        |                  |
        v                  v
 PDF Extraction       ML Engine
-Service              (TF-IDF,
-                     Cosine Similarity,
+Service              (Requirements,
+                     Experience,
                      Skill Extraction)
        |                  |
        +--------+---------+
@@ -93,7 +93,7 @@ Responsibilities:
 - Controller: Handle HTTP requests and responses.
 - Service: Implement business logic.
 - PDF Service: Extract text from PDF files.
-- ML Service: Perform text processing, skill extraction and similarity calculations.
+- ML Service: Extract skills, build the requirement checklist and score it.
 - Repository: Handle database operations.
 - Entity: Represent database tables.
 - DTO: Define API request and response structures.
@@ -246,91 +246,20 @@ Do not count an alias as multiple separate skills.
 
 ---
 
-## 7. Machine Learning Implementation
+## 7. Scoring
 
-Implement a lightweight NLP matching engine directly in Java.
+Plain Java, no LLM or external API. The score is a requirement checklist.
 
-Do not use external Python APIs.
+- **Parts:** required skills 60, experience 25, nice-to-have skills 15. A part the job description does not ask for shares its weight with the others in proportion. No recognised requirement at all gives 0.
+- **Sections:** "Required", "Must have" and "Responsibilities" are required. "Good to Have", "Preferred" and "Added advantage" are nice-to-have, as is a sentence saying a skill "is a plus". Other text, or a description with no headings, is required. "About us", "Benefits" and "Perks" are ignored.
+- **Alternatives:** "MySQL, Oracle or PostgreSQL", "Hibernate/JPA" and "Redis, MongoDB, or similar" each count once, and absorb separate mentions of their members. "Core Java" and "Java" are one requirement.
+- **Skills:** dictionary-based. MySQL or PostgreSQL also satisfies SQL; MongoDB or Redis satisfies NoSQL; Spring Boot satisfies Spring, but not the reverse. Soft skills and education are not scored.
+- **Experience:** points = part maximum x min(1, years found / years required). A range starting at 0, or "up to N years", means no requirement. Years come from dated work ranges, merged where they overlap.
+- **Over-experience:** years more than 1 above the top of the range (or above N in "N+ years") cost 5 points per further year, up to 25.
+- **Recommendation:** 75 and above Strong Match, 50 and above Moderate Match, otherwise Low Match (configurable).
+- **Stored:** the checklist (requirement, matched, resume line, points) is saved as JSON in `score_breakdown`. Analyses saved before this have none and keep their original scores. `cosine_similarity` is a legacy column, 0 on new rows.
 
-### 7.1 Text Preprocessing
-
-Before calculating similarity:
-
-1. Convert text to lowercase.
-2. Remove unnecessary punctuation.
-3. Tokenize text.
-4. Remove common stop words.
-5. Normalize whitespace.
-6. Calculate term frequencies.
-
-Preserve useful technical terms such as C++, C#, and Node.js where applicable.
-
-### 7.2 TF-IDF
-
-Implement Term Frequency–Inverse Document Frequency.
-
-Term Frequency:
-
-TF(t,d) = frequency of term t in document d / total valid terms in document d
-
-Inverse Document Frequency:
-
-IDF(t) = ln((N + 1) / (DF(t) + 1)) + 1
-
-TF-IDF:
-
-TFIDF(t,d) = TF(t,d) × IDF(t)
-
-Where:
-
-- N = number of documents.
-- DF(t) = number of documents containing term t.
-
-For the MVP, compare two documents:
-- Resume text.
-- Job description.
-
-Use the same vocabulary and IDF weights for both documents.
-
-### 7.3 Cosine Similarity
-
-Calculate cosine similarity between the two TF-IDF vectors.
-
-Cosine Similarity:
-
-similarity = (A · B) / (||A|| × ||B||)
-
-Return a value between 0 and 1.
-
-If either vector has zero magnitude, return 0.
-
-### 7.4 Skill Coverage
-
-Calculate skill coverage based on extracted skills.
-
-Skill Coverage (%) = (Number of matched required skills / Number of required skills) × 100
-
-If no required skills are identified, return zero and indicate that the skill-based assessment is unavailable.
-
-### 7.5 Overall Matching Score
-
-Use this weighted scoring formula:
-
-Overall Score = (0.70 × Cosine Similarity × 100) + (0.30 × Skill Coverage)
-
-Round the final score to two decimal places.
-
-This is a heuristic matching score, not a probability of selection or hiring.
-
-### 7.6 Recommendation
-
-Generate a recommendation using these thresholds:
-
-- Score >= 75: Strong Match
-- Score >= 50 and < 75: Moderate Match
-- Score < 50: Low Match
-
-Keep the thresholds configurable so they can be changed later.
+The score is a heuristic, not a probability of being hired.
 
 ---
 
@@ -356,6 +285,7 @@ Required fields:
 | matchedSkills | Element Collection |
 | missingSkills | Element Collection |
 | createdAt | LocalDateTime |
+| scoreBreakdown | JSON text, nullable |
 
 Use:
 
@@ -402,9 +332,9 @@ Expected workflow:
 2. Extract resume text.
 3. Extract skills from resume.
 4. Extract skills from job description.
-5. Calculate TF-IDF vectors.
-6. Calculate cosine similarity.
-7. Calculate skill coverage.
+5. Build the requirement checklist.
+6. Score experience.
+7. Calculate required-skill coverage.
 8. Generate overall matching score.
 9. Identify matched and missing skills.
 10. Save the analysis in MySQL.
@@ -416,7 +346,7 @@ Expected response:
   "id": 1,
   "filename": "resume.pdf",
   "matchScore": 82.45,
-  "cosineSimilarity": 0.7635,
+  "cosineSimilarity": 0.0,
   "skillCoverage": 100.0,
   "matchedSkills": [
     "java",
@@ -489,12 +419,13 @@ It should contain:
 - id
 - filename
 - matchScore
-- cosineSimilarity
+- cosineSimilarity (legacy, 0 on new analyses)
 - skillCoverage
 - matchedSkills
 - missingSkills
 - recommendation
 - createdAt
+- breakdown (null on older analyses)
 
 Do not expose JPA entities directly from REST controllers.
 
@@ -572,10 +503,10 @@ Test:
 2. Case-insensitive skill matching.
 3. Matched skills identification.
 4. Missing skills identification.
-5. TF-IDF similarity calculation.
-6. Similarity remains between 0 and 1.
-7. Identical non-empty documents have similarity close to 1.
-8. Completely unrelated documents have lower similarity.
+5. Missing job description sections share their weight.
+6. Alternatives count as one requirement.
+7. Ranges from zero mean no experience requirement.
+8. Date ranges and over-experience.
 9. Empty input handling.
 10. No required skills handling.
 
@@ -657,10 +588,10 @@ Phase 3: PDF Processing
 - Validate invalid PDF handling.
 
 Phase 4: ML Engine
-- Implement text preprocessing.
+- Implement text normalization.
 - Implement skill extraction.
-- Implement TF-IDF.
-- Implement cosine similarity.
+- Implement job description parsing.
+- Implement experience rules.
 - Implement skill coverage.
 - Implement overall scoring.
 - Write unit tests.
@@ -754,8 +685,8 @@ The project is considered complete only when:
 - [ ] PDF upload works.
 - [ ] Resume text extraction works.
 - [ ] Technical skills are extracted.
-- [ ] TF-IDF is implemented in Java.
-- [ ] Cosine similarity is calculated.
+- [ ] Requirement checklist is built in Java.
+- [ ] Each match shows its resume line and points.
 - [ ] Skill coverage is calculated.
 - [ ] Overall matching score is generated.
 - [ ] Matched and missing skills are returned.
