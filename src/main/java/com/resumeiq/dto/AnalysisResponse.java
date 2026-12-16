@@ -15,7 +15,16 @@ public record AnalysisResponse(
         List<String> matchedSkills,
         List<String> missingSkills,
         String recommendation,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        Double candidateYears,
+        Integer requiredYears,
+        String resumeText) {
+
+    public AnalysisResponse withoutResumeText() {
+        return new AnalysisResponse(id, filename, matchScore, cosineSimilarity, skillCoverage,
+                skillAssessmentAvailable, matchedSkills, missingSkills, recommendation, createdAt,
+                candidateYears, requiredYears, null);
+    }
 
     public static AnalysisResponse from(ResumeAnalysis entity) {
         return new AnalysisResponse(
@@ -28,6 +37,9 @@ public record AnalysisResponse(
                 List.copyOf(entity.getMatchedSkills()),
                 List.copyOf(entity.getMissingSkills()),
                 entity.getRecommendation(),
-                entity.getCreatedAt());
+                entity.getCreatedAt(),
+                entity.getCandidateYears(),
+                entity.getRequiredYears(),
+                entity.getResumeText());
     }
 }

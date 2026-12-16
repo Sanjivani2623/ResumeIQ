@@ -3,6 +3,7 @@ package com.resumeiq.service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -45,6 +46,16 @@ public class MlService {
 
     static {
         skill("java");
+        skill("typescript");
+        skill("node.js", "nodejs");
+        skill("express", "express.js");
+        skill("kafka");
+        skill("redis");
+        skill("jenkins");
+        skill("ci/cd", "cicd");
+        skill("junit");
+        skill("maven");
+        skill("tailwind", "tailwindcss");
         skill("python");
         skill("c++", "cpp");
         skill("javascript");
@@ -125,10 +136,15 @@ public class MlService {
 
         boolean skillAssessmentAvailable = !requiredSkills.isEmpty();
         double coverage = calculateSkillCoverage(matched.size(), requiredSkills.size());
-        double score = calculateOverallScore(cosine, coverage);
+        int requiredYears = ExperienceExtractor.requiredYears(jobDescription);
+        double candidateYears = ExperienceExtractor.candidateYears(resumeText, YearMonth.now());
+        // Experience only counts when the job description asks for it: 50% text, 30% skills, 20% experience.
+        double score = requiredYears == 0
+                ? calculateOverallScore(cosine, coverage)
+                : round(50 * cosine + 0.30 * coverage + 20 * Math.min(1.0, candidateYears / requiredYears), 2);
 
         return new MatchResult(round(cosine, 4), round(coverage, 2), skillAssessmentAvailable,
-                score, recommend(score), List.copyOf(matched), List.copyOf(missing));
+                score, recommend(score), List.copyOf(matched), List.copyOf(missing), candidateYears, requiredYears);
     }
 
     /** Returns canonical skill names found in the text, without duplicates, in dictionary order. */
@@ -280,6 +296,8 @@ public class MlService {
             double matchScore,
             String recommendation,
             List<String> matchedSkills,
-            List<String> missingSkills) {
+            List<String> missingSkills,
+            double candidateYears,
+            int requiredYears) {
     }
 }

@@ -129,3 +129,63 @@ final class ExperienceExtractor {
         }
         return best;
     }
+
+    // ---------------------------------------------------------------- job description
+
+    /** Highest "N+ years" figure on a line that mentions experience; 0 when none is stated. */
+    static int requiredYears(String jobDescription) {
+        int best = 0;
+        for (String line : normalize(jobDescription == null ? "" : jobDescription).split("\\R")) {
+            if (!line.contains("experience")) continue;
+            Matcher matcher = REQUIRED_YEARS.matcher(line);
+            while (matcher.find()) {
+                int years = Integer.parseInt(matcher.group(1));
+                if (years <= MAX_YEARS) best = Math.max(best, years);
+            }
+        }
+        return best;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static String normalize(String text) {
+        return text.toLowerCase(Locale.ROOT).replace('\u00A0', ' ').replaceAll("[\\u2010-\\u2015]", "-");
+    }
+
+    /** {month index, 1 if the month counts inclusively as an end date}; null if invalid. */
+    private static int[] parse(String date, YearMonth now) {
+        Matcher m = NUMERIC_DATE.matcher(date);
+        if (m.matches()) return point(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(1)), 1);
+        m = MONTH_YEAR.matcher(date);
+        if (m.matches()) {
+            int month = MONTH_ABBREVIATIONS.indexOf(m.group(1)) / 3 + 1;
+            return point(Integer.parseInt(m.group(2)), month, 1);
+        }
+        if (YEAR_ONLY.matcher(date).matches()) return point(Integer.parseInt(date), 1, 0);
+        return point(now.getYear(), now.getMonthValue(), 1); // "present", "current", ...
+    }
+
+    private static int[] point(int year, int month, int inclusive) {
+        if (year < MIN_YEAR || month < 1 || month > 12) return null;
+        return new int[] {year * 12 + month - 1, inclusive};
+    }
+
+    private static int[] interval(int[] start, int[] end, YearMonth now) {
+        if (start == null || end == null) return null;
+        int limit = now.getYear() * 12 + now.getMonthValue(); // exclusive
+        int to = Math.min(end[0] + end[1], limit);
+        return to > start[0] ? new int[] {start[0], to} : null;
+    }
+
+    private static int mergedMonths(List<int[]> ranges) {
+        ranges.sort((a, b) -> Integer.compare(a[0], b[0]));
+        int total = 0;
+        int covered = 0;
+        for (int[] range : ranges) {
+            int from = Math.max(range[0], covered);
+            if (range[1] > from) total += range[1] - from;
+            covered = Math.max(covered, range[1]);
+        }
+        return total;
+    }
+}

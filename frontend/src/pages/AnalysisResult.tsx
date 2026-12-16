@@ -70,7 +70,10 @@ function ResultView({ analysis }: { analysis: AnalysisResponse }) {
               Analyzed {formatDateTime(analysis.createdAt)}
             </p>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">
-              The overall score blends text similarity (70%) with required-skill coverage (30%). It is a heuristic
+              {analysis.requiredYears
+                ? "The overall score blends text similarity (50%), skill coverage (30%) and experience (20%)."
+                : "The overall score blends text similarity (70%) with required-skill coverage (30%)."}{" "}
+              It is a heuristic
               comparison, not a prediction of hiring outcomes.
             </p>
           </div>
@@ -83,7 +86,7 @@ function ResultView({ analysis }: { analysis: AnalysisResponse }) {
           percent={analysis.matchScore}
           tone={tone}
           icon={Target}
-          description="Weighted blend of cosine similarity and skill coverage."
+          description="Weighted blend of the factors described above."
         />
         <ScoreCard
           label="Cosine Similarity"
@@ -103,6 +106,21 @@ function ResultView({ analysis }: { analysis: AnalysisResponse }) {
           }
         />
       </section>
+
+      {analysis.candidateYears != null && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Experience</CardTitle>
+            <CardDescription>Estimated from dates and statements in the resume.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-ink">
+              Found: <strong>{analysis.candidateYears} years</strong>. Required:{" "}
+              <strong>{analysis.requiredYears ? `${analysis.requiredYears}+ years` : "not stated"}</strong>.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -218,6 +236,20 @@ function ResultView({ analysis }: { analysis: AnalysisResponse }) {
           )}
         </CardContent>
       </Card>
+
+      {analysis.resumeText && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Extracted Resume Text</CardTitle>
+            <CardDescription>What the scoring engine read from your PDF.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words font-sans text-sm text-ink">
+              {analysis.resumeText}
+            </pre>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
         <Button variant="ghost" asChild>

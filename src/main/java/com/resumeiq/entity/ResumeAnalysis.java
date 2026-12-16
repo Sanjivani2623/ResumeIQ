@@ -55,6 +55,23 @@ public class ResumeAnalysis {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // Nullable so rows saved before this change still load.
+    @Column(name = "candidate_years")
+    private Double candidateYears;
+
+    @Column(name = "required_years")
+    private Integer requiredYears;
+
+    @Column(name = "resume_text", columnDefinition = "MEDIUMTEXT")
+    private String resumeText;
+
+    public Double getCandidateYears() { return candidateYears; }
+    public void setCandidateYears(Double candidateYears) { this.candidateYears = candidateYears; }
+    public Integer getRequiredYears() { return requiredYears; }
+    public void setRequiredYears(Integer requiredYears) { this.requiredYears = requiredYears; }
+    public String getResumeText() { return resumeText; }
+    public void setResumeText(String resumeText) { this.resumeText = resumeText; }
+
     @PrePersist
     void onCreate() {
         this.createdAt = LocalDateTime.now();

@@ -15,6 +15,12 @@ export interface AnalysisResponse {
   recommendation: Recommendation | string;
   /** ISO local date-time from the server (no timezone), e.g. 2026-12-15T22:00:00. */
   createdAt: string;
+  /** Null on analyses saved before experience scoring. */
+  candidateYears: number | null;
+  /** 0 when the job description states no requirement. */
+  requiredYears: number | null;
+  /** Null in the history list and on older analyses. */
+  resumeText: string | null;
 }
 
 export type Recommendation = "Strong Match" | "Moderate Match" | "Low Match";

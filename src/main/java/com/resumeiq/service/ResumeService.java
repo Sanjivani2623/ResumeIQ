@@ -45,6 +45,10 @@ public class ResumeService {
         analysis.setMatchedSkills(new ArrayList<>(result.matchedSkills()));
         analysis.setMissingSkills(new ArrayList<>(result.missingSkills()));
 
+        analysis.setCandidateYears(result.candidateYears());
+        analysis.setRequiredYears(result.requiredYears());
+        analysis.setResumeText(resumeText);
+
         return AnalysisResponse.from(repository.save(analysis));
     }
 
@@ -56,7 +60,7 @@ public class ResumeService {
     @Transactional(readOnly = true)
     public List<AnalysisResponse> getAll() {
         return repository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
-                .map(AnalysisResponse::from)
+                .map(a -> AnalysisResponse.from(a).withoutResumeText())
                 .toList();
     }
 
